@@ -4,6 +4,7 @@ import errno
 import mmap
 import os
 from pathlib import Path
+import platform
 import plistlib
 import re
 import struct
@@ -22,13 +23,23 @@ def disk(*args):
     return result.stdout
 
 
+def attach(image, readonly):
+    if int(platform.mac_ver()[0].split(".")[0]) >= 26:
+        result = disk("image", "attach", "--plist", "--noMount", *(["--readOnly"] if readonly else []), image)
+        return plistlib.loads(result)["system-entities"][0]["dev-entry"]
+    # Earlier releases have no diskutil image. hdiutil also lists the synthesized APFS disk, which gets a later number.
+    result = subprocess.run(["/usr/bin/hdiutil", "attach", "-plist", "-nomount", "-noverify", "-noautofsck",
+                             "-imagekey", "diskimage-class=CRawDiskImage", *(["-readonly"] if readonly else []), image],
+                            stdout=subprocess.PIPE, check=True)
+    names = [entity["dev-entry"].removeprefix("/dev/") for entity in plistlib.loads(result.stdout)["system-entities"]]
+    return min((name for name in names if re.fullmatch(r"disk[0-9]+", name)), key=lambda name: int(name[4:]))
+
+
 @contextmanager
 def attached(image, *, readonly=False):
     if not image.is_file() or image.is_symlink():
         raise ValueError(f"Expected a regular image file: {image}")
-    result = disk("image", "attach", "--plist", "--noMount", *(["--readOnly"] if readonly else []), image)
-    entity = plistlib.loads(result)["system-entities"][0]
-    dev = entity["dev-entry"]
+    dev = attach(image, readonly)
     if not re.fullmatch(r"disk[0-9]+", dev):
         raise ValueError(f"Unexpected image device {dev}")
     try:

@@ -354,6 +354,22 @@ class Tests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "particular disk"):
                 prepare.verify(runtime, "26B131")
 
+    def test_attach_without_diskutil_image(self):
+        # hdiutil can list the synthesized APFS disk before the image itself.
+        entities = [{"dev-entry": "/dev/disk10"}, {"dev-entry": "/dev/disk10s1"}, {"dev-entry": "/dev/disk9"}]
+        output = subprocess.CompletedProcess([], 0, plistlib.dumps({"system-entities": entities}))
+        with patch("apfs.platform.mac_ver", return_value=("15.7.3", ("", "", ""), "x86_64")), \
+                patch("apfs.subprocess.run", return_value=output) as run:
+            self.assertEqual(apfs.attach(Path("a.raw"), True), "disk9")
+            self.assertIn("-readonly", run.call_args.args[0])
+            apfs.attach(Path("a.raw"), False)
+            self.assertNotIn("-readonly", run.call_args.args[0])
+        modern = plistlib.dumps({"system-entities": [{"dev-entry": "disk4"}]})
+        with patch("apfs.platform.mac_ver", return_value=("26.6", ("", "", ""), "arm64")), \
+                patch.object(apfs, "disk", return_value=modern) as disk:
+            self.assertEqual(apfs.attach(Path("a.raw"), True), "disk4")
+            self.assertEqual(disk.call_args.args[:2], ("image", "attach"))
+
     def test_volume_group_on_reattached_clone(self):
         size = 252836839424
         group = str(uuid4())

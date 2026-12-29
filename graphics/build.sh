@@ -16,9 +16,14 @@ mkdir -p "$OUT/obj" "$OUT/lib" "$OUT/bin" "$OUT/generated"
 if [[ "$ARCH" == arm64 ]]; then
 # Mesa's NIR builders use C compound literals and C99 designators.
 read -ra libs < "$OUT/mesa.libs"
-"$CXX" ${CFLAGS/-std=c11/-std=c++20} -Wno-c++11-narrowing -Wno-c99-designator \
-    "$ROOT/metal/shaders/compile.cpp" -o "$OUT/bin/compile-fixed" \
-    "$OUT/lib/libpectin_mesa.a" "${libs[@]}"
+# The compiler for the fixed programs runs on this Mac.
+(
+    HOST="$(uname -m)"
+    target="$OUT/bin/compile-fixed"
+    if [[ "$HOST" != arm64 ]]; then ARCH="$HOST"; OUT="$PROJECT/build/graphics/$HOST"; source "$ROOT/flags.sh"; fi
+    "$CXX" ${CFLAGS/-std=c11/-std=c++20} -Wno-c++11-narrowing -Wno-c99-designator \
+        "$ROOT/metal/shaders/compile.cpp" -o "$target" "$OUT/lib/libpectin_mesa.a" "${libs[@]}"
+)
 python3 -B "$ROOT/metal/shaders/link.py" "$OUT/bin/compile-fixed" "$OUT/generated/pectin_programs.h"
 fi
 
@@ -32,9 +37,10 @@ done
 rm -f "$OUT/lib/libmfv3d.a"
 "$AR" rcs "$OUT/lib/libmfv3d.a" "${OBJS[@]}"
 
-LLVM_CONFIG="${LLVM_CONFIG:-/opt/homebrew/opt/llvm/bin/llvm-config}"
+LLVM_CONFIG="${LLVM_CONFIG:-${PECTIN_TOOLS:-/opt/homebrew}/opt/llvm/bin/llvm-config}"
   LLVM_INC="$("$LLVM_CONFIG" --includedir)"
-  [[ "$ARCH" == arm64 ]] || LLVM_INC="$PROJECT/build/llvm/x86_64/include -I$PROJECT/build/llvm/source/llvm/include"
+  # third_party/llvm/build.sh compiles LLVM for the architecture this Mac does not have.
+  [[ "$ARCH" == "$(uname -m)" ]] || LLVM_INC="$PROJECT/build/llvm/$ARCH/include -I$PROJECT/build/llvm/source/llvm/include"
   "$CC" $CFLAGS -I$LLVM_INC -c "$ROOT/compiler/air2nir.c" -o "$OUT/obj/air2nir.o"
   "$CC" $CFLAGS -c "$ROOT/compiler/air_math.c" -o "$OUT/obj/air_math.o"
   "$CC" $CFLAGS -c "$ROOT/compiler/air_bc.c" -o "$OUT/obj/air_bc.o"
@@ -52,6 +58,6 @@ LLVM_CONFIG="${LLVM_CONFIG:-/opt/homebrew/opt/llvm/bin/llvm-config}"
   "$AR" rcs "$OUT/lib/libair2nir.a" "$OUT/obj/air2nir.o" "$OUT/obj/air_math.o" "$OUT/obj/air_bc.o" "$OUT/obj/air2nir_passes.o" "$OUT/obj/mfcs.o" \
     "$OUT/obj/air_stitch.o" "$OUT/obj/air_reflect.o"
   "$CC" $CFLAGS -c "$ROOT/compiler/mfcs_zstd_stubs.c" -o "$OUT/obj/mfcs_zstd_stubs.o"
-  if [[ "$ARCH" != arm64 ]]; then echo "$PROJECT/build/llvm/lib/libllvm.a" > "$OUT/llvm-static.libs"; exit; fi
+  if [[ "$ARCH" != "$(uname -m)" ]]; then echo "$PROJECT/build/llvm/lib/libllvm.a" > "$OUT/llvm-static.libs"; exit; fi
   LLVM_STATIC="$("$LLVM_CONFIG" --link-static --libs core bitreader ipo instcombine scalaropts transformutils analysis target)"
   echo "$LLVM_STATIC" > "$OUT/llvm-static.libs"

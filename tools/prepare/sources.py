@@ -1,6 +1,7 @@
 """Materialize checksummed Pi and compiler inputs under build/, outside the checkout sources."""
 import hashlib
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -42,7 +43,9 @@ def helper(directory):
                    RAW + "Cam396/ProjectMalum/2ef08c9931a2e3b185496e7c0b7191d1db89caf1/malum-xlate/apfs_grow.c",
                    "6989f51e67e71be2b7c33d96a31cf086c08fccb13ab0b6dae35cfc3eefdaca13")
     binary = directory / "apfs_grow"
-    subprocess.run(["/usr/bin/xcrun", "clang", "-arch", "arm64", "-Os", source, "-o", binary], check=True)
+    subprocess.run(["/usr/bin/xcrun", "clang", "-arch", platform.machine(), "-Os", source, "-o", binary], check=True)
+    # The linker signs only arm64 code by itself.
+    subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", binary], check=True)
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", binary], check=True)
     return binary
 
@@ -76,12 +79,14 @@ def runtime(inputs, *, intel):
           "51c45e77ddad91a19e96dc8fb75295b2087c279940df2634b23baf71b6dea42c")
     fetch(inputs / "mesa-26.3.2.tar.xz", "https://archive.mesa3d.org/mesa-26.3.2.tar.xz",
           "a517285df253e605b5f5cb3ed600c2b2d44540e32ce46aa118d244bec89b103d")
-    # The build supports Intel apps if this package is there.
-    package = inputs / "apple/RosettaUpdateAuto.pkg"
-    if intel:
+    # An Intel Mac has no arm64 LLVM to link into the driver.
+    if intel or platform.machine() == "x86_64":
         fetch(inputs / "llvm-project-23.1.7.src.tar.xz",
               "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/llvm-project-23.1.7.src.tar.xz",
               "dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c")
+    # The build supports Intel apps if this package is there.
+    package = inputs / "apple/RosettaUpdateAuto.pkg"
+    if intel:
         # Rosetta 2 for 26B131, listed in https://swscan.apple.com/content/catalogs/others/index-rosettaupdateauto-1.sucatalog
         fetch(package,
               "https://swcdn.apple.com/content/downloads/12/32/142-52991-A_BIRZ7O16Y9/8ytqjji028dhsw6906iryimzipi6kkvcam/RosettaUpdateAuto.pkg",

@@ -1,6 +1,7 @@
 """Read the Erase identity from verified Apple media. Never mount or edit the IPSW."""
 import ctypes
 import hashlib
+import os
 from pathlib import Path
 import plistlib
 import subprocess
@@ -97,7 +98,7 @@ def extract(archive, manifest, directory, key, name, sha, label):
     decoded = member
     if member.suffix == ".aea":
         with progress.activity(f"Decoding {label}"):
-            subprocess.run(["/opt/homebrew/bin/ipsw", "fw", "aea", member, "-o", directory], check=True)
+            subprocess.run([os.environ.get("PECTIN_TOOLS", "/opt/homebrew") + "/bin/ipsw", "fw", "aea", member, "-o", directory], check=True)
         decoded = member.with_suffix("")
     if digest(decoded, f"Checking {label}") != sha:
         raise ValueError(f"Unexpected {key} payload")

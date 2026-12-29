@@ -75,8 +75,9 @@ def main():
     translated = WORK / "vma2_arm64.img"
     shim = WORK / "vma2_arm64_e_shim.img"
     drivers = WORK / "vma2_arm64_e_kext.img"
+    tools = os.environ.get("PECTIN_TOOLS", "/opt/homebrew")
     os.environ.update(
-        PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:/opt/homebrew/bin:" + os.environ["PATH"],
+        PATH=f"{tools}/opt/llvm/bin:{tools}/opt/lld/bin:{tools}/bin:" + os.environ["PATH"],
         PECTIN_INPUTS=str(INPUT), PECTIN_DOWNLOADS_DIR=str(APPLE),
         PECTIN_PROBES_DIR=str(ROOT / "platform/device-tree"), PECTIN_WORK_DIR=str(WORK),
         PECTIN_WIFI_NATIVE_RUNTIME="1",

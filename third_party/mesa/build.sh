@@ -56,8 +56,9 @@ cpp_link_args = ['-arch', '$ARCH', '-mmacosx-version-min=15.0', '-isysroot', '$S
 objc_args = ['-arch', '$ARCH', '-mmacosx-version-min=15.0', '-isysroot', '$SDK']
 objc_link_args = ['-arch', '$ARCH', '-mmacosx-version-min=15.0', '-isysroot', '$SDK']
 EOF
-if [[ "$ARCH" != arm64 ]]; then
-    { cat "$NATIVE"; printf '%s\n' '[host_machine]' "system = 'darwin'" "cpu_family = '$ARCH'" "cpu = '$ARCH'" "endian = 'little'"; } > "$OUT/cross"
+if [[ "$ARCH" != "$(uname -m)" ]]; then
+    family=${ARCH/arm64/aarch64}
+    { cat "$NATIVE"; printf '%s\n' '[host_machine]' "system = 'darwin'" "cpu_family = '$family'" "cpu = '$family'" "endian = 'little'"; } > "$OUT/cross"
     machine=(--cross-file "$OUT/cross")
 fi
 

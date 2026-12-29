@@ -15,6 +15,8 @@ export PECTIN_OUTPUT := $(CURDIR)/build/output
 INTEL := $(if $(wildcard $(PECTIN_INPUTS)/apple/RosettaUpdateAuto.pkg),x86_64)
 # The tests of that plug-in run on this Mac, so they need Rosetta here as well.
 INTEL_TESTS := $(if $(wildcard /Library/Apple/usr/libexec/oah/libRosettaRuntime),$(INTEL))
+# An Intel Mac runs the shader compiler during the build and has no arm64 LLVM.
+HOST_INTEL := $(filter x86_64,$(shell uname -m))
 BUNDLE := $(PECTIN_OUTPUT)/Library/GPUBundles/PectinMetal.bundle
 .PHONY: all runtime graphics mesa llvm timebase verify test test-drivers test-metal test-wifi
 all: runtime
@@ -31,10 +33,10 @@ graphics: mesa llvm
 
 mesa:
 	bash third_party/mesa/build.sh
-	$(if $(INTEL),bash third_party/mesa/build.sh $(INTEL))
+	$(if $(INTEL)$(HOST_INTEL),bash third_party/mesa/build.sh x86_64)
 
 llvm:
-	$(if $(INTEL),bash third_party/llvm/build.sh)
+	$(if $(HOST_INTEL),bash third_party/llvm/build.sh arm64,$(if $(INTEL),bash third_party/llvm/build.sh))
 
 timebase:
 	bash third_party/tf-a/build.sh

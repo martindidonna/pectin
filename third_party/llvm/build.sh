@@ -1,13 +1,15 @@
 #!/bin/bash
-# Compile the parts of LLVM that the shader compiler needs for Intel apps. Homebrew has them for Apple silicon only.
+# Compile the parts of LLVM that the shader compiler needs for the architecture this Mac does not have:
+# x86_64 for Intel apps on Apple silicon, arm64 for the driver itself on an Intel Mac.
 set -euo pipefail
+ARCH="${1:-x86_64}"
 PROJECT="$(cd "$(dirname "$0")/../.." && pwd)"
 ROOT="$PROJECT/build/llvm"
 ARCHIVE="${PECTIN_INPUTS:-$PROJECT/inputs}/llvm-project-23.1.7.src.tar.xz"
-TOOLS=/opt/homebrew/opt/llvm/bin
+TOOLS="${PECTIN_TOOLS:-/opt/homebrew}/opt/llvm/bin"
 SOURCE="$ROOT/source"
-BUILD="$ROOT/x86_64"
-revision=$(shasum -a 256 "$0" | cut -d' ' -f1)
+BUILD="$ROOT/$ARCH"
+revision="$(shasum -a 256 "$0" | cut -d' ' -f1) $ARCH"
 if [[ -f "$ROOT/lib/libllvm.a" && "$(cat "$ROOT/.revision" 2>/dev/null)" == "$revision" ]]; then exit 0; fi
 
 hash=$(shasum -a 256 "$ARCHIVE" | cut -d' ' -f1)
@@ -20,7 +22,7 @@ tar -xf "$ARCHIVE" -C "$SOURCE" --strip-components 1 --exclude '*/test/*' --excl
 cmake -G Ninja -S "$SOURCE/llvm" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Darwin \
     -DCMAKE_C_COMPILER="$(xcrun -f clang)" -DCMAKE_CXX_COMPILER="$(xcrun -f clang++)" \
     -DCMAKE_OSX_SYSROOT="$(xcrun --sdk macosx --show-sdk-path)" \
-    -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DLLVM_HOST_TRIPLE=x86_64-apple-darwin \
+    -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DLLVM_HOST_TRIPLE="$ARCH-apple-darwin" \
     -DLLVM_NATIVE_TOOL_DIR="$TOOLS" -DLLVM_TABLEGEN="$TOOLS/llvm-tblgen" -DLLVM_TARGETS_TO_BUILD= \
     -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_LIBEDIT=OFF \
     -DLLVM_ENABLE_ASSERTIONS=OFF -DLLVM_ENABLE_BINDINGS=OFF -DLLVM_BUILD_TOOLS=OFF -DLLVM_BUILD_UTILS=OFF \

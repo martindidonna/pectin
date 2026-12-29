@@ -20,11 +20,12 @@ PRINCIPAL = "PectinV3DDevice"
 IDENTIFIER = "io.github.cosmo.pectin.driver.Metal"
 SCRATCH = Path(os.environ["PECTIN_OUTPUT"]) / "Library/GPUBundles"
 WORK = PROJECT / "build/graphics" / NAME
-CLANG = os.environ.get("PECTIN_CLANG", "/opt/homebrew/opt/llvm/bin/clang")
-LD64_LLD = os.environ.get("PECTIN_LD64_LLD", "/opt/homebrew/opt/lld/bin/ld64.lld")
+TOOLS = os.environ.get("PECTIN_TOOLS", "/opt/homebrew")
+CLANG = os.environ.get("PECTIN_CLANG", TOOLS + "/opt/llvm/bin/clang")
+LD64_LLD = os.environ.get("PECTIN_LD64_LLD", TOOLS + "/opt/lld/bin/ld64.lld")
 BUNDLE = SCRATCH / (NAME + ".bundle")
 INTEL = "--intel" in sys.argv[1:]
-LLVM_CONFIG = os.environ.get("LLVM_CONFIG", "/opt/homebrew/opt/llvm/bin/llvm-config")
+LLVM_CONFIG = os.environ.get("LLVM_CONFIG", TOOLS + "/opt/llvm/bin/llvm-config")
 
 INFO_PLIST = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -248,8 +249,10 @@ def link(arch: str, webkit: Path) -> Path:
     sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
     rt = Path(subprocess.check_output(["xcrun", "clang", "-print-resource-dir"], text=True).strip())
     llvm_libdir = subprocess.check_output([LLVM_CONFIG, "--libdir"], text=True).strip()
-    mfcs_libs = [str(out / "lib/libair2nir.a"), str(out / "obj/mfcs_zstd_stubs.o"), "-L" + llvm_libdir] + (
-        out / "llvm-static.libs").read_text().split()
+    llvm_libs = (out / "llvm-static.libs").read_text().split()
+    # A full path needs no search folder. It could offer a libc++ that macOS on the Pi doesn't have.
+    search = ["-L" + llvm_libdir] if any(name.startswith("-l") for name in llvm_libs) else []
+    mfcs_libs = [str(out / "lib/libair2nir.a"), str(out / "obj/mfcs_zstd_stubs.o"), *search, *llvm_libs]
     print(f"[METAL] linking the AIR compute back end (mfcs, static LLVM) for {arch}")
     link_libs = mfcs_libs + [str(p) for p in mfws_libs] + link_libs + [
         "-syslibroot", sdk, "-framework", "IOKit", "-lexpat", "-lz", "-lc++", "-lSystem",
@@ -265,6 +268,10 @@ def link(arch: str, webkit: Path) -> Path:
         *link_libs, "-framework", "CoreFoundation",
         "-o", str(binary),
     ], check=True)
+    linked = subprocess.check_output(["xcrun", "otool", "-L", str(binary)], text=True).splitlines()[1:]
+    foreign = [line.split()[0] for line in linked if not line.strip().startswith(("/usr/lib/", "/System/"))]
+    if foreign:
+        raise RuntimeError(f"{NAME} needs libraries that are not part of macOS: {', '.join(foreign)}")
     return binary
 
 

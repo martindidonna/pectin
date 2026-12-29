@@ -41,7 +41,7 @@ for name in mip_cache depth_stencil open_passes queue compositor_failures; do
 done
 
 # Test the translator's private comparison builder against the V3D optimizer.
-llvm_config="${LLVM_CONFIG:-/opt/homebrew/opt/llvm/bin/llvm-config}"
+llvm_config="${LLVM_CONFIG:-${PECTIN_TOOLS:-/opt/homebrew}/opt/llvm/bin/llvm-config}"
 llvm_inc="$("$llvm_config" --includedir)"
 xcrun clang $CFLAGS -I"$llvm_inc" -Wl,-dead_strip "$root/tests/graphics/test_unordered.c" \
     -o unordered "$out/lib/libpectin_mesa.a" "${libs[@]}" -framework IOKit
